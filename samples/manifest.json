@@ -1,0 +1,74 @@
+[
+  {
+    "file": "01_brightline_happy_path.pdf",
+    "title": "Clean invoice, PO quoted",
+    "tests": "Happy path: every stage passes",
+    "expected": "approve",
+    "group": "clean",
+    "kind": null
+  },
+  {
+    "file": "02_kaveri_within_tolerance.pdf",
+    "title": "₹350 over the PO (within tolerance)",
+    "tests": "Small overrun is approved with a note; the 04/12 date is read correctly using the PO date",
+    "expected": "approve",
+    "group": "clean",
+    "kind": null
+  },
+  {
+    "file": "03_helix_split_part1.pdf",
+    "title": "Split billing, invoice 1 of 2",
+    "tests": "Partial billing: PO stays open with ₹80,000 left",
+    "expected": "approve",
+    "group": "clean",
+    "kind": null
+  },
+  {
+    "file": "04_helix_split_part2.pdf",
+    "title": "Split billing, invoice 2 of 2",
+    "tests": "Together the two invoices overrun the PO",
+    "expected": "review",
+    "group": "edge",
+    "kind": "Edge case 1"
+  },
+  {
+    "file": "05_brightline_resent_scan.pdf",
+    "title": "Invoice 1 re-sent as a phone scan",
+    "tests": "Duplicate with a different file and number format (OCR path)",
+    "expected": "reject",
+    "group": "edge",
+    "kind": "Edge case 2"
+  },
+  {
+    "file": "06_ananta_bank_change.pdf",
+    "title": "Known vendor, new bank account",
+    "tests": "Bank details differ from the vendor master",
+    "expected": "review",
+    "group": "edge",
+    "kind": "Edge case 3"
+  },
+  {
+    "file": "07_shreeganesh_scan_no_po.pdf",
+    "title": "Scanned, no PO number, tax inclusive",
+    "tests": "OCR, tax backed out, PO inferred from open POs",
+    "expected": "review",
+    "group": "edge",
+    "kind": "Edge case 4"
+  },
+  {
+    "file": "08_nimbus_wrong_tax_type.pdf",
+    "title": "Name written differently, IGST charged",
+    "tests": "GSTIN matches despite the name; IGST on a Karnataka to Karnataka supply is caught",
+    "expected": "review",
+    "group": "other",
+    "kind": null
+  },
+  {
+    "file": "09_quickfix_unknown_vendor.pdf",
+    "title": "Vendor not in the master",
+    "tests": "Unknown vendor is rejected",
+    "expected": "reject",
+    "group": "other",
+    "kind": null
+  }
+]

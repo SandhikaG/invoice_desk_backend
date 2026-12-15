@@ -1,0 +1,7 @@
+vendor_id,legal_name,aliases,gstin,bank_name,account_number,ifsc,status
+V001,Kaveri Logistics Pvt Ltd,Kaveri Logistics Private Limited|Kaveri Logistics,29AAGCK4821L1Z6,HDFC Bank,50200012345678,HDFC0001234,active
+V002,Helix Cloud Services LLP,Helix Cloud Services|Helix Cloud,27AAJFH7730P1ZQ,Kotak Mahindra Bank,9912345601,KKBK0000652,active
+V003,Brightline Print Solutions Pvt Ltd,Brightline Print Solutions|Brightline Prints,29AAFCB2290Q1Z3,ICICI Bank,012305004567,ICIC0000123,active
+V004,Ananta Packaging Industries,Ananta Packaging,33AAPFA5521M1ZB,State Bank of India,38912345678,SBIN0007788,active
+V005,Shree Ganesh Electricals,Sri Ganesh Electricals|Shree Ganesh Electrical Works,29BQKPS6612R1ZS,Canara Bank,0412101009988,CNRB0000412,active
+V006,Nimbus Office Supplies Pvt Ltd,Nimbus Office Supplies,29AADCN9034H1Z8,Axis Bank,917020045566778,UTIB0000009,active

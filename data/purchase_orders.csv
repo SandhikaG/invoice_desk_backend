@@ -1,0 +1,8 @@
+po_number,vendor_id,po_amount,gst_rate,po_date,description,billed_to_date,status
+PO-2026-101,V003,48500,18,2026-11-10,Catalogue printing and trade show banners,0,open
+PO-2026-102,V001,100000,18,2026-11-05,"Inbound freight and warehousing, November",0,open
+PO-2026-103,V002,200000,18,2026-10-01,"Managed cloud operations, Oct to Dec 2026",0,open
+PO-2026-104,V004,75000,18,2026-11-12,Corrugated boxes and carton sleeves,0,open
+PO-2026-105,V005,50000,18,2026-11-15,"Electrical rewiring, 2nd floor production area",0,open
+PO-2026-106,V006,32000,18,2026-11-20,Copier paper and chair mats,0,open
+PO-2026-107,V005,20000,18,2026-11-25,Emergency lighting service,0,open

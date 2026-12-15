@@ -1,0 +1,13 @@
+fastapi==0.115.6
+uvicorn==0.34.0
+python-multipart==0.0.20
+python-dotenv==1.0.1
+pymongo==4.10.1
+mongomock==4.3.0
+pdfplumber==0.11.4
+pypdfium2==4.30.0
+pytesseract==0.3.13
+Pillow==11.0.0
+rapidfuzz==3.11.0
+httpx==0.28.1
+reportlab==4.2.5

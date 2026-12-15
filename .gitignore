@@ -1,0 +1,11 @@
+# Secrets: never commit
+.env
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Temporary uploads
+tmp/
