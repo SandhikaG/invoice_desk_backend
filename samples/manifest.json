@@ -70,5 +70,13 @@
     "expected": "reject",
     "group": "other",
     "kind": null
+  },
+  {
+    "file": "10_shreeganesh_missing_details.pdf",
+    "title": "No invoice number or date",
+    "tests": "Can't be filed or checked for duplicates by number, so it goes to review and the vendor is asked for both",
+    "expected": "review",
+    "group": "other",
+    "kind": null
   }
 ]

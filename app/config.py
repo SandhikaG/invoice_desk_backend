@@ -29,6 +29,8 @@ NEAR_DUP_DAYS = int(os.getenv("NEAR_DUP_DAYS", "7"))         # same vendor + amo
 
 # ---------------------------------------------------------------- display
 STAGE_DELAY_MS = int(os.getenv("STAGE_DELAY_MS", "450"))     # pacing for the live view; 0 = full speed
+OCR_DPI = int(os.getenv("OCR_DPI", "250"))  # page render resolution for OCR
+RESET_PIN = os.getenv("RESET_PIN", "").strip()  # if set, "Reset demo" asks for this PIN
 
 # ---------------------------------------------------------------- database
 # Your MongoDB connection string, e.g. from MongoDB Atlas:

@@ -9,6 +9,9 @@ This service is API only. Opening it in a browser shows the Swagger docs (/docs)
 (../frontend) runs as its own app and calls this API (dev: Vite proxy; deployed: VITE_API_BASE).
 """
 import asyncio
+import csv
+import hmac
+import io
 import json
 import re
 from importlib.metadata import PackageNotFoundError, version
@@ -44,7 +47,7 @@ def _extractor_label():
 @app.get("/api/health", tags=["Status"], summary="Health: active extractor and database")
 def health():
     return {"ok": True, "extractor": _extractor_label(), "database": config.database_label(),
-            "database_error": config.DB_FALLBACK["reason"]}
+            "database_error": config.DB_FALLBACK["reason"], "reset_pin_required": bool(config.RESET_PIN)}
 
 
 def _v(pkg):
@@ -84,7 +87,7 @@ def about():
             {"layer": "PDF text", "tool": "pdfplumber", "version": _v("pdfplumber"), "why": "Reads text from digital PDFs"},
             {"layer": "PDF to image", "tool": "pypdfium2", "version": _v("pypdfium2"), "why": "Renders scanned pages for OCR"},
             {"layer": "OCR", "tool": "Tesseract via pytesseract", "version": tess,
-             "why": "Free, local OCR; two passes (cleaned and raw) merged"},
+             "why": "Free, local OCR; one pass, plus a second on a cleaned copy only if a key field is missing"},
             {"layer": "Field extraction", "tool": _extractor_label(), "version": "Anthropic API" if prov else "built in",
              "why": "Claude reads any layout; the rules parser is the fallback so the process always runs"},
             {"layer": "Name matching", "tool": "RapidFuzz", "version": _v("rapidfuzz"),
@@ -153,6 +156,35 @@ async def run_upload(file: UploadFile = File(...)):
 LIST_FIELDS = ("id", "created_at", "filename", "status", "decision", "vendor_name", "invoice_number", "total",
                "subtotal", "po_number", "po_inferred", "headline", "next_action", "duration_ms", "extraction_method",
                "override")
+
+
+EXPORT_COLS = [("Run", "id"), ("Processed at (UTC)", "created_at"), ("Decision", "decision"),
+               ("Vendor", "vendor_name"), ("Vendor GSTIN", "vendor_gstin"), ("Invoice number", "invoice_number"),
+               ("Invoice date", "invoice_date"), ("PO", "po_number"), ("Pre-tax value", "subtotal"),
+               ("Tax", "tax"), ("Total", "total"), ("Reason", "headline"), ("Next action", "next_action"),
+               ("Reviewer decision", "override_action"), ("Reviewer reason", "override_reason"), ("File", "filename")]
+
+
+@app.get("/api/export/runs.csv", tags=["Runs"], summary="Download processed invoices as CSV (for the ERP or finance)",
+         response_class=Response)
+def export_csv(decision: str = "approve"):
+    """`decision` is approve, review, reject or all. Approved invoices are the hand-off to the payment run."""
+    if decision not in ("approve", "review", "reject", "all"):
+        raise HTTPException(400, "decision must be approve, review, reject or all")
+    rows = [r for r in store.list_runs() if r.get("status") == "done" and decision in ("all", r.get("decision"))]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([c for c, _ in EXPORT_COLS])
+    for r in sorted(rows, key=lambda x: x["id"]):
+        o = r.get("override") or {}
+        tax = round(r["total"] - r["subtotal"], 2) if r.get("total") is not None and r.get("subtotal") is not None else None
+        vals = dict(r, tax=tax, decision={"approve": "Approved", "review": "Needs review", "reject": "Rejected"}.get(
+            r.get("decision"), r.get("decision")), override_action=o.get("action"), override_reason=o.get("reason"))
+        w.writerow(["" if vals.get(k) is None else vals.get(k) for _, k in EXPORT_COLS])
+    name = {"all": "all", "approve": "approved", "review": "needs-review", "reject": "rejected"}[decision]
+    # utf-8-sig so Excel shows the rupee sign and names correctly
+    return Response(buf.getvalue().encode("utf-8-sig"), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="invoices-{name}.csv"'})
 
 
 @app.get("/api/runs", tags=["Runs"], summary="Run history (newest first)")
@@ -296,8 +328,14 @@ def save_po(po_number: str, p: POIn):
     return doc
 
 
+class ResetReq(BaseModel):
+    pin: str | None = Field(None, description="Required only when the server sets RESET_PIN")
+
+
 @app.post("/api/reset", tags=["Demo"], summary="Clear runs and restore the starting vendors and POs")
-def reset():
+def reset(req: ResetReq | None = None):
+    if config.RESET_PIN and not hmac.compare_digest((req.pin if req and req.pin else "").strip(), config.RESET_PIN):
+        raise HTTPException(403, "Wrong PIN. Reset needs the PIN set on the server (RESET_PIN).")
     store.reset()
     pipeline.BUSES.clear()
     return {"ok": True}

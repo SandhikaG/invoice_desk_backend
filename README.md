@@ -28,7 +28,7 @@ invoice_desk_backend/
     store.py       MongoDB: runs, vendors, purchase_orders, settings, GridFS
     config.py      all settings, read from environment variables or .env
   data/            seed data: vendors.csv, purchase_orders.csv, buyer.json (fictional)
-  samples/         9 demo invoice PDFs + manifest.json
+  samples/         10 demo invoice PDFs + manifest.json
   tools/make_samples.py   regenerates the seed data and demo PDFs
   requirements.txt
   Dockerfile       container image (Python + Tesseract) for deployment
@@ -73,6 +73,8 @@ Set these in `.env` locally, or in the hosting dashboard. All are optional.
 | `MIN_CONFIDENCE` | `0.8` | Fields read with lower confidence go to review |
 | `NEAR_DUP_DAYS` | `7` | Same vendor and amount within this many days is flagged |
 | `STAGE_DELAY_MS` | `450` | Pacing of the live view; `0` runs at full speed |
+| `RESET_PIN` | empty | If set, "Reset demo" (and `POST /api/reset`) asks for this PIN, so a shared link can't wipe your runs |
+| `OCR_DPI` | `250` | Resolution scanned pages are rendered at for OCR; lower is faster, higher reads small print better |
 
 If no database is set, or MongoDB cannot be reached, the app runs on an in-memory database (cleared on restart) and the frontend shows it. Never commit `.env`; it is in `.gitignore`.
 
@@ -84,7 +86,7 @@ Full, interactive reference at `/docs`.
 |---|---|---|
 | GET | `/api/health` | Active extractor and database |
 | GET | `/api/about` | Stack, tools per stage, rules, collections |
-| GET | `/api/samples` | The 9 demo invoices |
+| GET | `/api/samples` | The 10 demo invoices |
 | GET | `/api/samples/{name}/file` | A demo invoice PDF, without processing it |
 | POST | `/api/runs/sample` | Process a demo invoice. Body: `{"name": "01_brightline_happy_path.pdf"}` |
 | POST | `/api/runs/upload` | Upload and process a PDF (multipart field `file`) |
@@ -96,12 +98,13 @@ Full, interactive reference at `/docs`.
 | GET | `/api/reference` | Vendors, POs with live balances, buyer, rules |
 | PUT | `/api/vendors/{vendor_id}` | Add or update a vendor (GSTIN and IFSC validated) |
 | PUT | `/api/pos/{po_number}` | Add or update a purchase order |
-| POST | `/api/reset` | Clear runs and restore the starting vendors and POs |
+| GET | `/api/export/runs.csv?decision=approve` | Download invoices as CSV (`approve`, `review`, `reject` or `all`) |
+| POST | `/api/reset` | Clear runs and restore the starting vendors and POs. Body `{"pin": "..."}` when `RESET_PIN` is set |
 
 ## How a run works
 
 1. **Intake:** store the PDF in GridFS and take a SHA-256 fingerprint
-2. **Read:** text layer for digital PDFs; two OCR passes for scans
+2. **Read:** text layer for digital PDFs; OCR for scans (one pass, a second only if a key field is missing)
 3. **Extract:** Claude, or the rules parser, returns fields with a confidence score each
 4. **Validate:** invoice number and date normalised; line items, tax and total checked
 5. **Vendor match:** GSTIN first (with OCR-misread correction), then name; bank details vs master
@@ -127,7 +130,7 @@ Stages 6 to 9 run one invoice at a time, so two simultaneous submissions can't b
 
 1. **MongoDB Atlas:** create a free cluster and a database user. Under Network Access, allow `0.0.0.0/0`. Copy the host (`cluster0.xxxxx.mongodb.net`) from Connect > Drivers.
 2. **Render:** New > Blueprint and pick this repository. `render.yaml` creates the `invoice-desk-api` web service from the `Dockerfile` (Python + Tesseract). Without the blueprint: New > Web Service > this repo > Language: Docker.
-3. Under the service's Environment, set `MONGODB_HOST`, `MONGODB_USERNAME`, `MONGODB_PASSWORD` and optionally `ANTHROPIC_API_KEY`.
+3. Under the service's Environment, set `MONGODB_HOST`, `MONGODB_USERNAME`, `MONGODB_PASSWORD`, a `RESET_PIN` and optionally `ANTHROPIC_API_KEY`.
 4. After the frontend is deployed, set `CORS_ORIGINS` to its URL, for example `https://invoice-desk-web.onrender.com`.
 5. Check `https://<your-api>.onrender.com/api/health`: `database` should say `MongoDB (...)`.
 

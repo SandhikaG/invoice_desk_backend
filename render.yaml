@@ -18,3 +18,5 @@ services:
         sync: false
       - key: CORS_ORIGINS         # the frontend's URL, e.g. https://invoice-desk-web.onrender.com
         sync: false
+      - key: RESET_PIN            # optional: a PIN that "Reset demo" asks for
+        sync: false

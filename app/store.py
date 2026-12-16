@@ -16,7 +16,7 @@ import csv
 import json
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 
 import gridfs
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
@@ -154,7 +154,7 @@ def create_run(filename: str, data: bytes) -> int:
     with _lock:
         run_id = _next_run_id()
         file_id = fs().put(data, filename=filename, run_id=run_id, content_type="application/pdf")
-        db().runs.insert_one(dict(id=run_id, created_at=datetime.now().isoformat(timespec="seconds"), filename=filename,
+        db().runs.insert_one(dict(id=run_id, created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), filename=filename,
                                   file_id=str(file_id), status="running", billed=0))
         return run_id
 

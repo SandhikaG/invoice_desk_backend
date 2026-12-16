@@ -1,6 +1,6 @@
 """Stage 2 and 3: reading the PDF and turning its text into structured invoice fields.
 
-Reading:   pdfplumber for digital PDFs; Tesseract OCR (two passes) for scans.
+Reading:   pdfplumber for digital PDFs; Tesseract OCR for scans (second pass only when needed).
 Extracting (both return the same field shape):
   * Claude (Anthropic API, optional): handles any layout and scores its confidence per field.
   * Rules parser: label-based regular expressions. Used when no API key is set or the API fails,
@@ -9,6 +9,7 @@ Extracting (both return the same field shape):
 import base64
 import io
 import json
+import os
 import re
 import time
 
@@ -21,15 +22,28 @@ from . import config, gst
 
 # ------------------------------------------------------------------ reading
 
-def read_pdf(path) -> dict:
-    """Returns text, method ('text' or 'ocr'), pages and timing."""
+# Tesseract starts several threads per page by default. On a small cloud CPU share they fight each other
+# and OCR becomes 10x slower, so one thread per call is faster there (and no slower on a laptop).
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+
+
+def _needs_second_pass(text: str, buyer_gstin: str | None) -> bool:
+    """A second OCR pass is only worth its time if the first one missed a field the decision depends on."""
+    f = parse_rules(text, "", buyer_gstin or "", True)
+    gstin_ok = bool(f.get("vendor_gstin")) and gst.validate(f["vendor_gstin"])[0]
+    return not (gstin_ok and f.get("total") and f.get("invoice_number"))
+
+
+def read_pdf(path, buyer_gstin: str | None = None) -> dict:
+    """Returns text, method ('text' or 'ocr'), pages, OCR passes used and timing."""
     t0 = time.time()
     with pdfplumber.open(path) as pdf:
         pages = len(pdf.pages)
         text = "\n".join((p.extract_text() or "") for p in pdf.pages)
     if len(text.strip()) >= 40:
         return dict(text=text, method="text", pages=pages, ms=int((time.time() - t0) * 1000), alt_text="")
-    # No usable text layer: a scan. Two OCR passes (cleaned + raw) because each misses different things.
+    # No usable text layer: a scan. Pass 1 reads the page as it is; pass 2 (a cleaned, high-contrast copy)
+    # only runs when pass 1 missed the vendor GSTIN, the total or the invoice number.
     import pytesseract
     if config.TESSERACT_CMD:
         pytesseract.pytesseract.tesseract_cmd = config.TESSERACT_CMD
@@ -38,14 +52,14 @@ def read_pdf(path) -> dict:
     except Exception as e:  # noqa: BLE001
         raise RuntimeError("Tesseract OCR is not installed or not on PATH (set TESSERACT_CMD)") from e
     doc = pdfium.PdfDocument(str(path))
-    clean_parts, raw_parts, images = [], [], []
-    for i in range(len(doc)):
-        img = doc[i].render(scale=300 / 72).to_pil().convert("L")
-        images.append(img)
-        clean = ImageOps.autocontrast(img).filter(ImageFilter.MedianFilter(3)).point(lambda v: 255 if v > 150 else 0)
-        clean_parts.append(pytesseract.image_to_string(clean, config="--psm 4"))
-        raw_parts.append(pytesseract.image_to_string(img, config="--psm 4"))
-    return dict(text="\n".join(clean_parts), alt_text="\n".join(raw_parts), method="ocr", pages=pages,
+    images = [doc[i].render(scale=config.OCR_DPI / 72).to_pil().convert("L") for i in range(len(doc))]
+    text = "\n".join(pytesseract.image_to_string(img, config="--psm 4") for img in images)
+    alt, passes = "", 1
+    if _needs_second_pass(text, buyer_gstin):
+        clean = [ImageOps.autocontrast(img).filter(ImageFilter.MedianFilter(3)).point(lambda v: 255 if v > 150 else 0)
+                 for img in images]
+        alt, passes = "\n".join(pytesseract.image_to_string(c, config="--psm 4") for c in clean), 2
+    return dict(text=text, alt_text=alt, method="ocr", pages=pages, passes=passes,
                 ms=int((time.time() - t0) * 1000), images=images)
 
 

@@ -384,10 +384,17 @@ def build_invoices():
     add("09_quickfix_unknown_vendor.pdf", "Vendor not in the master",
         "Unknown vendor is rejected", "reject")
 
+    # 10 missing invoice number and date, one bundled line
+    style_a(SAMPLES / "10_shreeganesh_missing_details.pdf", v["V005"], v["V005"]["name"], None, None, "PO-2026-107",
+            [("Emergency lighting service, as per PO (all inclusive)", "995461", 1, 17500.0)], cgst_sgst)
+    add("10_shreeganesh_missing_details.pdf", "No invoice number or date",
+        "Can't be filed or checked for duplicates by number, so it goes to review and the vendor is asked for both",
+        "review")
+
     # grouping used by the Demo invoices page
     meta = {"01": ("clean", None), "02": ("clean", None), "03": ("clean", None), "04": ("edge", "Edge case 1"),
             "05": ("edge", "Edge case 2"), "06": ("edge", "Edge case 3"), "07": ("edge", "Edge case 4"),
-            "08": ("other", None), "09": ("other", None)}
+            "08": ("other", None), "09": ("other", None), "10": ("other", None)}
     for x in manifest:
         x["group"], x["kind"] = meta[x["file"][:2]]
         x["tests"] = re.sub(r"^Edge case \d: ", "", x["tests"])

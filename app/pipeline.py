@@ -10,7 +10,7 @@ import hashlib
 import re
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from rapidfuzz import fuzz
@@ -206,7 +206,7 @@ class Run:
 
     def s_read(self):
         try:
-            self.read = extract.read_pdf(self.path)
+            self.read = extract.read_pdf(self.path, self.buyer["gstin"])
         except RuntimeError as e:  # OCR engine missing: a set-up problem, not the vendor's fault
             self.abort = True
             return dict(summary="Scanned invoice, but OCR is not available on this server", tool="Tesseract OCR (missing)",
@@ -221,9 +221,11 @@ class Run:
         n = len(r["text"].strip())
         det = [("Pages", r["pages"]), ("Method", "Text layer" if r["method"] == "text" else "OCR (no text layer)"),
                ("Characters read", n), ("Time", f"{r['ms']} ms")]
+        if r["method"] == "ocr":
+            det.append(("OCR passes", "2 (the first missed a key field)" if r.get("passes") == 2 else "1 (all key fields found)"))
         if r["method"] == "text":
             return dict(summary=f"Digital PDF: read the text layer directly ({n} characters)", details=det)
-        tool = "Tesseract OCR, 2 passes (pytesseract + pypdfium2)"
+        tool = f"Tesseract OCR, {r.get('passes', 1)} pass{'es' if r.get('passes') == 2 else ''} (pytesseract + pypdfium2)"
         fs = []
         if n < 80:
             fs.append(F("review", "poor_scan", "The scan is too poor to read reliably.",
@@ -498,7 +500,7 @@ class Run:
             hist = ""
             if prior:
                 hist = (f" {po['po_number']} was already billed {inr(billed.get(po['po_number'], 0))} on "
-                        + ", ".join(r["invoice_number"] for r in prior) + ".")
+                        + ", ".join((r["invoice_number"] or f"run #{r['id']}") for r in prior) + ".")
             summary = f"{inr(variance)} over the remaining balance of {po['po_number']}"
             over_txt = (f"Invoice exceeds the remaining PO balance by {inr(variance)} "
                         f"({pct(variance / rem * 100)} over the {inr(rem)} left).") if rem > config.ROUNDING else \
@@ -515,7 +517,7 @@ class Run:
             fs.append(F("review", "before_po", f"Invoice dated {fmt_date(self.inv_date)}, before {po['po_number']} "
                         f"was raised on {fmt_date(po_date)}.", "Check whether work started before the PO was issued."))
         if prior:
-            det.append(("Earlier invoices", ", ".join(r["invoice_number"] for r in prior)))
+            det.append(("Earlier invoices", ", ".join((r["invoice_number"] or f"run #{r['id']}") for r in prior)))
         return dict(summary=summary, details=det, findings=fs)
 
     def s_duplicates(self):
@@ -548,18 +550,32 @@ class Run:
                                         f"This invoice was already received as {r['invoice_number']} and is being "
                                         "processed. No action is needed.")])
         for r in priors:
-            if same_vendor(r) and self.total is not None and r.get("total") is not None \
-                    and abs(r["total"] - self.total) <= config.ROUNDING and r.get("invoice_date") and self.inv_date:
+            if not (same_vendor(r) and self.total is not None and r.get("total") is not None
+                    and abs(r["total"] - self.total) <= config.ROUNDING):
+                continue
+            ref = r.get("invoice_number") or f"run #{r['id']}"
+            if r.get("invoice_date") and self.inv_date:
                 gap = abs((date.fromisoformat(r["invoice_date"]) - self.inv_date).days)
                 if gap <= config.NEAR_DUP_DAYS:
                     fs.append(F("review", "near_dup",
-                                f"Same vendor and same amount ({inr(self.total)}) as {r['invoice_number']} (run #{r['id']}), "
+                                f"Same vendor and same amount ({inr(self.total)}) as {ref} (run #{r['id']}), "
                                 f"dated {gap} day(s) apart, under a different invoice number.",
                                 "Check whether these are two genuine invoices or the same one renumbered."))
-        summary = "Possible duplicate found" if fs else f"No match among {len(priors)} invoice(s) in the ledger"
-        return dict(summary=summary, details=[("Checked against", f"{len(priors)} invoice(s)"),
-                                              ("Layers", "file fingerprint, vendor + number, vendor + amount + date")],
-                    findings=fs)
+            else:  # a date is missing, so nothing can tell the two apart: flag rather than assume
+                fs.append(F("review", "near_dup_undated",
+                            f"Same vendor and same amount ({inr(self.total)}) as {ref} (run #{r['id']}), and one of "
+                            "them has no date, so they cannot be told apart.",
+                            "Check whether this is the same invoice sent again."))
+        det = [("Checked against", f"{len(priors)} invoice(s)"),
+               ("Layers", "file fingerprint, vendor + number, vendor + amount + date")]
+        if not self.inv_norm:
+            det.append(("Skipped", "vendor + number check (no invoice number on the invoice)"))
+        if not self.inv_date:
+            det.append(("Widened", "vendor + amount matched without a date window (no invoice date)"))
+        summary = ("Possible duplicate found" if fs
+                   else f"No match among {len(priors)} invoice(s); number check skipped (no number)" if not self.inv_norm
+                   else f"No match among {len(priors)} invoice(s) in the ledger")
+        return dict(summary=summary, details=det, findings=fs)
 
     def s_tax(self):
         f, fs, det = self.fields, [], []
@@ -624,7 +640,7 @@ class Run:
         return dict(summary=summary, details=det, findings=fs)
 
     def s_decide(self):
-        fs = sorted(self.findings, key=lambda x: SEVERITY_ORDER[x["severity"]])
+        fs = sorted(self.findings, key=lambda x: (SEVERITY_ORDER[x["severity"]], not x["code"].startswith(("dup_", "near_dup"))))
         sev = {x["severity"] for x in fs}
         decision = "reject" if "reject" in sev else "review" if "review" in sev else "approve"
         f, v = self.fields, self.vendor
@@ -764,6 +780,6 @@ def _override(run_id: int, action: str, reason: str):
     elif action == "reject":
         billed = 0
     store.update_run(run_id, decision="approve" if action == "approve" else "reject", billed=billed,
-                     override=dict(action=action, reason=reason, at=datetime.now().isoformat(timespec="seconds"),
+                     override=dict(action=action, reason=reason, at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                    previous="review"))
     return store.get_run(run_id)
