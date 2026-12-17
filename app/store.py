@@ -174,12 +174,19 @@ def update_run(run_id: int, **kw):
         db().runs.update_one({"id": run_id}, {"$set": kw})
 
 
+def _clean(doc):
+    # the in-memory fallback (mongomock) can let _id through while another thread writes; never return it
+    if doc is not None:
+        doc.pop("_id", None)
+    return doc
+
+
 def get_run(run_id: int) -> dict | None:
-    return db().runs.find_one({"id": run_id}, NO_ID)
+    return _clean(db().runs.find_one({"id": run_id}, NO_ID))
 
 
 def list_runs() -> list[dict]:
-    return list(db().runs.find({}, NO_ID).sort("id", DESCENDING))
+    return [_clean(r) for r in db().runs.find({}, NO_ID).sort("id", DESCENDING)]
 
 
 def prior_runs(exclude_id: int) -> list[dict]:

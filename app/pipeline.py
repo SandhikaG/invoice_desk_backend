@@ -331,7 +331,11 @@ class Run:
         items = f.get("line_items", [])
         if items and sub is not None:
             s = round(sum(i.get("amount") or 0 for i in items), 2)
-            if abs(s - sub) > config.ROUNDING:
+            # On a tax-inclusive invoice the line amounts include GST, so they add up to the total, not the pre-tax value
+            incl_ok = bool(rate_incl) and total is not None and abs(s - total) <= config.ROUNDING
+            if incl_ok:
+                det.append(("Line items", f"{len(items)} line(s) add up to {inr(s)}, GST included"))
+            elif abs(s - sub) > config.ROUNDING:
                 fs.append(F("review", "lines_mismatch",
                             f"Line items add up to {inr(s)} but the subtotal says {inr(sub)} (gap {inr(abs(s - sub))}).",
                             "Find which figure is wrong before paying.",

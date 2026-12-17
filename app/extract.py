@@ -342,7 +342,7 @@ def _normalise_llm_json(out: str) -> dict:
         data[k] = money(data.get(k)) if data.get(k) is not None else None
     data["taxes"] = [dict(type=str(t.get("type", "")).upper(), rate=float(t.get("rate") or 0), amount=money(t.get("amount")))
                      for t in (data.get("taxes") or [])]
-    data["line_items"] = [dict(description=i.get("description"), quantity=float(i.get("quantity") or 0),
+    data["line_items"] = [dict(description=i.get("description"), quantity=float(i["quantity"]) if i.get("quantity") is not None else None,
                                rate=money(i.get("rate")), amount=money(i.get("amount"))) for i in (data.get("line_items") or [])]
     for k in ("vendor_gstin", "buyer_gstin", "ifsc"):
         if data.get(k):
